@@ -36,7 +36,10 @@ class Command(BaseCommand):
         for kind, title, category_name, image, price, location in items:
             section = "market" if kind == "market" else "lostfound"
             category, _ = Category.objects.get_or_create(section=section, name=category_name)
+            area = next((code for word, code in (("Library", "library"), ("Dorm", "dorm"), ("Cafeteria", "cafeteria"))
+                         if word in location), "main")
             data = dict(author=user, title=title, category=category, location=location,
+                        pickup_area="" if kind == "lost" else area,
                         description="Local demo listing for design review. This is sample data, not a real offer. "
                                     "You can edit this listing from the demo account to try the new interface.")
             if section == "market":

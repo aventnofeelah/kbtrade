@@ -1,7 +1,9 @@
+import re
+
 from django import forms
 from django.utils import timezone
 
-from .models import Category, LostFoundPost, MarketItem
+from .models import Category, LostFoundPost, MarketItem, PickupArea
 
 MAX_IMAGE_MB = 5
 
@@ -84,8 +86,19 @@ class ListingForm(forms.Form):
     category = forms.ModelChoiceField(queryset=Category.objects.all(), empty_label="Choose a category")
     price = forms.DecimalField(required=False, min_value=0, max_digits=10, decimal_places=2, label="Price (₸)")
     condition = forms.ChoiceField(required=False, choices=[("", "Select condition"), ("new", "New"), ("used", "Used")])
-    location = forms.CharField(required=False, max_length=200, widget=forms.TextInput(attrs={"placeholder": "e.g. Main building, library"}))
+    pickup_area = forms.ChoiceField(
+        required=False, label="Pickup area",
+        choices=[("", "Choose a campus area")] + PickupArea.choices,
+        help_text="Where on campus the item can be handed over.")
+    location = forms.CharField(required=False, max_length=200, label="Location details",
+                               widget=forms.TextInput(attrs={"placeholder": "e.g. 2nd floor, near room 305"}))
     event_date = forms.DateField(required=False, label="Date", widget=forms.DateInput(attrs={"type": "date"}))
+    contact_phone = forms.CharField(
+        required=False, max_length=30, label="Phone (optional)",
+        widget=forms.TextInput(attrs={"placeholder": "+7 707 123 45 67", "type": "tel", "autocomplete": "tel"}))
+    contact_telegram = forms.CharField(
+        required=False, max_length=60, label="Telegram (optional)",
+        widget=forms.TextInput(attrs={"placeholder": "@username", "autocomplete": "off"}))
     status = forms.ChoiceField(required=False, choices=[])
     is_active = forms.BooleanField(required=False, initial=True, label="Visible in the campus feed")
 
@@ -107,9 +120,33 @@ class ListingForm(forms.Form):
                                            else [("open", "Open"), ("resolved", "Resolved")])
         self.fields["event_date"].widget.attrs["max"] = timezone.localdate().isoformat()
 
+    def clean_contact_phone(self):
+        value = self.cleaned_data["contact_phone"].strip()
+        if not value:
+            return ""
+        if not re.fullmatch(r"\+?[\d\s()-]+", value):
+            raise forms.ValidationError("Use digits only, e.g. +7 707 123 45 67.")
+        digits = re.sub(r"\D", "", value)
+        if len(digits) == 11 and digits.startswith("8") and not value.startswith("+"):
+            digits = "7" + digits[1:]  # local 8 7XX ... format
+        elif len(digits) == 10 and not value.startswith("+"):
+            digits = "7" + digits  # 707 123 45 67 without country code
+        if not 11 <= len(digits) <= 15:
+            raise forms.ValidationError("Enter a full phone number, e.g. +7 707 123 45 67.")
+        return "+" + digits
+
+    def clean_contact_telegram(self):
+        value = self.cleaned_data["contact_telegram"].strip()
+        value = re.sub(r"^(https?://)?(www\.)?(t|telegram)\.me/", "", value).lstrip("@")
+        if value and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", value):
+            raise forms.ValidationError("A Telegram username has 5–32 letters, digits or _ and starts with a letter.")
+        return value
+
     def clean(self):
         data = super().clean()
-        required = ["price", "condition"] if data.get("kind") == "sale" else ["location", "event_date"]
+        kind = data.get("kind")
+        required = {"sale": ["price", "condition", "pickup_area"],
+                    "found": ["location", "event_date", "pickup_area"]}.get(kind, ["location", "event_date"])
         for field in required:
             if data.get(field) in (None, "") and field not in self.errors:
                 self.add_error(field, "This field is required.")
@@ -128,6 +165,9 @@ class ListingForm(forms.Form):
             item.author = author
         for name in ["title", "description", "category", "location", "is_active"]:
             setattr(item, name, data[name])
+        # A lost item has no handover point yet: the owner is still looking for it.
+        item.pickup_area = "" if data["kind"] == "lost" else data["pickup_area"]
+        item.contact_phone, item.contact_telegram = data["contact_phone"], data["contact_telegram"]
         if data["kind"] == "sale":
             item.price, item.condition = data["price"], data["condition"]
             item.status = data["status"] or "active"

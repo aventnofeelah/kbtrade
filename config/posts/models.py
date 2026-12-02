@@ -2,6 +2,19 @@ from django.db import models
 from django.conf import settings
 from django.urls import reverse
 
+UNIVERSITY_EMAIL_DOMAIN = "@kbtu.kz"
+
+
+class PickupArea(models.TextChoices):
+    MAIN_BUILDING = "main", "Main building"
+    LIBRARY = "library", "Library"
+    CAFETERIA = "cafeteria", "Cafeteria"
+    DORMITORY = "dorm", "Dormitory"
+    SPORTS = "sports", "Sports hall"
+    SECURITY = "security", "Security desk (main entrance)"
+    OTHER = "other", "Other (see details)"
+
+
 class BasePost(models.Model):
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
@@ -12,6 +25,12 @@ class BasePost(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
+    pickup_area = models.CharField(
+        max_length=20, choices=PickupArea.choices, blank=True,
+        help_text="Campus area where the item can be handed over.",
+    )
+    contact_phone = models.CharField(max_length=16, blank=True, help_text="Stored as +<digits>.")
+    contact_telegram = models.CharField(max_length=32, blank=True, help_text="Username without @.")
 
     def get_absolute_url(self):
         return reverse("posts:detail", kwargs={"section": self.section, "pk": self.pk})
@@ -19,6 +38,24 @@ class BasePost(models.Model):
     @property
     def listing_kind(self):
         return "sale" if self.section == "market" else self.kind
+
+    @property
+    def contact_email(self):
+        """Verified university address of the author, or None if it is not one."""
+        email = (self.author.email or "").lower()
+        return email if email.endswith(UNIVERSITY_EMAIL_DOMAIN) else None
+
+    @property
+    def phone_display(self):
+        """+77071234567 -> +7 707 123 45 67; other formats are shown as stored."""
+        p = self.contact_phone
+        if len(p) == 12 and p.startswith("+7"):
+            return f"+7 {p[2:5]} {p[5:8]} {p[8:10]} {p[10:]}"
+        return p
+
+    @property
+    def is_closed(self):
+        return self.status in ("sold", "resolved")
 
     class Meta:
         abstract = True

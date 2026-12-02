@@ -108,13 +108,40 @@ def get_listing(section, pk, user, owner_only=False):
 
 
 def detail(request, section, pk):
-    return render(request, "listing_detail.html", {"item": get_listing(section, pk, request.user)})
+    item = get_listing(section, pk, request.user)
+    related = (type(item).objects.filter(is_active=True, category=item.category)
+               .exclude(pk=item.pk).exclude(status__in=["sold", "resolved"])
+               .select_related("category", "author")[:4])
+    contact_subject = f"KBTrade: {item.title}"
+    contact_body = f"Hi! I'm writing about your listing \"{item.title}\" on KBTrade: {request.build_absolute_uri(item.get_absolute_url())}"
+    return render(request, "listing_detail.html", {
+        "item": item, "related": related,
+        "contact_subject": contact_subject, "contact_body": contact_body,
+    })
+
+
+@login_required
+@require_http_methods(["POST"])
+def toggle_status(request, section, pk):
+    item = get_listing(section, pk, request.user, owner_only=True)
+    open_status, closed_status = ("active", "sold") if section == "market" else ("open", "resolved")
+    item.status = open_status if item.status == closed_status else closed_status
+    item.save(update_fields=["status", "updated_at"])
+    messages.success(request, f"Listing marked as {item.get_status_display().lower()}.")
+    return redirect(item)
 
 
 @login_required
 def listing_form(request, section=None, pk=None, default_kind="sale"):
     item = get_listing(section, pk, request.user, owner_only=True) if pk else None
     initial = {"kind": request.GET.get("kind", default_kind)}
+    if not item:
+        # Reuse the contacts from the author's latest listing so they don't retype them.
+        latest = max(chain(MarketItem.objects.filter(author=request.user).order_by("-created_at")[:1],
+                           LostFoundPost.objects.filter(author=request.user).order_by("-created_at")[:1]),
+                     key=lambda listing: listing.created_at, default=None)
+        if latest:
+            initial.update(contact_phone=latest.contact_phone, contact_telegram=latest.contact_telegram)
     form = ListingForm(request.POST if request.method == "POST" else None,
                        request.FILES or None, instance=item, initial=initial)
     if request.method == "POST" and form.is_valid():

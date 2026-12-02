@@ -30,9 +30,16 @@
       categories.filter(item => item.section === (sale ? 'market' : 'lostfound')).forEach(item => {
         category.add(new Option(item.name, item.id, false, String(item.id) === selected));
       });
+      const type = kind.value; // sale, lost or found
       toggle('[data-sale-fields]', sale);
       toggle('[data-lost-fields]', !sale);
+      // A lost item has no handover point yet; sales and found items need one.
+      toggle('[data-pickup-fields]', type !== 'lost');
       form.elements.location.required = !sale;
+      const locationLabel = form.querySelector('[data-location-label]');
+      if (locationLabel) locationLabel.textContent = locationLabel.dataset[`${type}Text`] || locationLabel.textContent;
+      const pickupHelp = form.querySelector('[data-pickup-help]');
+      if (pickupHelp) pickupHelp.textContent = pickupHelp.dataset[`${type}Text`] || pickupHelp.textContent;
       if (form.elements.status) {
         const status = form.elements.status.value;
         const options = sale ? [['active', 'Available'], ['sold', 'Sold']] : [['open', 'Open'], ['resolved', 'Resolved']];
@@ -70,6 +77,18 @@
   }
 
   setupForm(document);
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-copy]');
+    if (!button) return;
+    const label = button.querySelector('[data-copy-label]');
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      if (label) label.textContent = 'Copied';
+    } catch {
+      if (label) label.textContent = 'Copy failed';
+    }
+    setTimeout(() => { if (label) label.textContent = 'Copy'; }, 2000);
+  });
   document.addEventListener('click', async event => {
     const trigger = event.target.closest('a[data-modal]');
     if (!trigger || !dialog || !dialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

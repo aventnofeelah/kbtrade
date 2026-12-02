@@ -1545,6 +1545,155 @@ input::file-selector-button {
   margin:15px 0;
 }
 
+.detail-tags {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+}
+
+.detail-tags>a.subtle:hover {
+  color:var(--ink);
+}
+
+.state-pill {
+  font-size:10px;
+  font-weight:600;
+  padding:3px 9px;
+  border-radius:20px;
+  background:var(--soft);
+  border:1px solid var(--line);
+  color:#6f766a;
+}
+
+.detail-facts dd .icon {
+  width:14px;
+  height:14px;
+  margin-top:-2px;
+  color:#8c9a7d;
+}
+
+.owner-actions {
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.owner-actions form {
+  margin:0;
+}
+
+.owner-actions .danger-link {
+  font-size:11px;
+  text-align:center;
+  padding:4px;
+}
+
+.contact-box {
+  border:1px solid var(--line);
+  background:var(--soft);
+  border-radius:6px;
+  padding:15px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.contact-label {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:10px;
+  font-weight:600;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:#7f8875;
+}
+
+.contact-label .icon {
+  width:15px;
+  height:15px;
+}
+
+.contact-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-width:0;
+}
+
+.contact-email {
+  font-size:14px;
+  font-weight:600;
+  overflow-wrap:anywhere;
+}
+
+.contact-email:hover {
+  text-decoration:underline;
+}
+
+.copy-button {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  flex-shrink:0;
+  border:1px solid #d7dbd1;
+  background:white;
+  border-radius:4px;
+  padding:5px 10px;
+  font-size:11px;
+  cursor:pointer;
+}
+
+.copy-button .icon {
+  width:14px;
+  height:14px;
+}
+
+.contact-preview {
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+  background:var(--yellow-light);
+  border-radius:6px;
+  padding:14px 16px;
+  margin-bottom:20px;
+}
+
+.contact-preview .icon {
+  color:#a77a14;
+  margin-top:2px;
+}
+
+.contact-preview strong {
+  display:block;
+  font-size:12px;
+}
+
+.contact-preview span {
+  display:block;
+  font-size:11px;
+  color:#6f6a58;
+  overflow-wrap:anywhere;
+}
+
+.contact-box .contact-label:not(:first-child) {
+  margin-top:4px;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+}
+
+.contact-fields {
+  margin-bottom:4px;
+}
+
+.related-listings {
+  margin-top:70px;
+  padding-top:40px;
+  border-top:1px solid var(--line);
+}
+
 .action-row {
   display:flex;
   gap:14px;
