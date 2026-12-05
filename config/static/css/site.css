@@ -2109,14 +2109,17 @@ a:hover {
   .feed-filter {
     gap:8px;
   }
+  /* Two filters per row on phones so labels are not cut off; Apply spans the last row. */
   .feed-filter>select {
-    font-size:10px;
-    padding:9px 6px;
-    width:120px;
+    font-size:12px;
+    padding:9px 8px;
+    flex:1 1 calc(50% - 4px);
+    width:auto;
   }
   .feed-filter .button {
-    font-size:10px;
+    font-size:12px;
     padding-inline:12px;
+    flex:1 1 auto;
   }
   .listing-grid {
     gap:12px;

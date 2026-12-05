@@ -282,3 +282,119 @@ class ExtraContactTests(TestCase):
         form = response.context["form"]
         self.assertEqual(form["contact_phone"].value(), "+77071234567")
         self.assertEqual(form["contact_telegram"].value(), "kbtu_seller")
+
+
+class FeedFilterTests(TestCase):
+    """T20: pickup-area filter; search, filters, sorting and pagination run in the database."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("feed@kbtu.kz", "test-password-381")
+        self.books = Category.objects.create(name="Test books", section="market")
+        self.keys = Category.objects.create(name="Test keys", section="lostfound")
+
+    def sale(self, title, area="library", **extra):
+        return MarketItem.objects.create(author=self.user, title=title, description="Item", category=self.books,
+                                         price=1000, condition="used", pickup_area=area, **extra)
+
+    def post(self, title, kind="found", area="security", **extra):
+        return LostFoundPost.objects.create(author=self.user, title=title, description="Item", category=self.keys,
+                                            kind=kind, location="Hall", event_date="2026-01-01",
+                                            pickup_area=area, **extra)
+
+    def titles(self, response):
+        return [item.title for item in response.context["items"]]
+
+    def test_pickup_filter_across_sections(self):
+        self.sale("Dorm kettle", area="dorm")
+        self.sale("Library book", area="library")
+        self.post("Dorm keys", area="dorm")
+        self.post("Lost dorm card", kind="lost", area="")
+        response = self.client.get("/", {"pickup": "dorm"})
+        self.assertEqual(sorted(self.titles(response)), ["Dorm kettle", "Dorm keys"])
+        self.assertEqual(response.context["total"], 2)
+        self.assertEqual(response.context["pickup"], "dorm")
+
+    def test_unknown_pickup_value_is_ignored(self):
+        self.sale("Library book")
+        response = self.client.get("/", {"pickup": "moon"})
+        self.assertEqual(self.titles(response), ["Library book"])
+        self.assertEqual(response.context["pickup"], "")
+
+    def test_pickup_combines_with_other_filters(self):
+        self.sale("Calculus book", area="dorm")
+        self.sale("Physics book", area="dorm")
+        self.sale("Calculus notes", area="library")
+        self.post("Calculus keys", area="dorm")
+        response = self.client.get("/", {"pickup": "dorm", "q": "calculus", "kind": "sale",
+                                         "category": self.books.name})
+        self.assertEqual(self.titles(response), ["Calculus book"])
+
+    def test_search_matches_pickup_area_name(self):
+        self.sale("Desk lamp", area="library")
+        self.sale("Chair", area="dorm")
+        response = self.client.get("/", {"q": "Library"})
+        self.assertEqual(self.titles(response), ["Desk lamp"])
+
+    def test_sorting_and_pagination_across_sections(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        start = timezone.now() - timedelta(days=30)
+        for i in range(15):
+            item = self.sale(f"Item {i:02d}") if i % 2 else self.post(f"Item {i:02d}")
+            type(item).objects.filter(pk=item.pk).update(created_at=start + timedelta(hours=i))
+        page1 = self.client.get("/")
+        self.assertEqual(page1.context["total"], 15)
+        self.assertEqual(self.titles(page1), [f"Item {i:02d}" for i in range(14, 2, -1)])
+        page2 = self.client.get("/", {"page": 2})
+        self.assertEqual(self.titles(page2), ["Item 02", "Item 01", "Item 00"])
+        oldest = self.client.get("/", {"sort": "oldest"})
+        self.assertEqual(self.titles(oldest)[:3], ["Item 00", "Item 01", "Item 02"])
+
+    def test_feed_query_count_does_not_grow_with_listings(self):
+        def count_queries():
+            from django.db import connection
+            from django.test.utils import CaptureQueriesContext
+            with CaptureQueriesContext(connection) as ctx:
+                self.client.get("/")
+            return len(ctx.captured_queries)
+        for i in range(3):
+            self.sale(f"Few {i}")
+            self.post(f"Few post {i}")
+        few = count_queries()
+        for i in range(30):
+            self.sale(f"Many {i}")
+            self.post(f"Many post {i}")
+        self.assertEqual(count_queries(), few)
+
+    def test_filter_state_is_kept_in_form_and_pagination(self):
+        for i in range(13):
+            self.sale(f"Dorm item {i}", area="dorm")
+        response = self.client.get("/", {"pickup": "dorm"})
+        self.assertContains(response, '<option value="dorm" selected>')
+        self.assertContains(response, "pickup=dorm&amp;page=2")
+
+    def test_pickup_select_hidden_on_lost_tab(self):
+        self.assertContains(self.client.get("/"), 'name="pickup"')
+        self.assertNotContains(self.client.get("/", {"kind": "lost"}), 'name="pickup"')
+
+    def test_card_shows_pickup_area(self):
+        self.sale("Library book", area="library")
+        self.assertContains(self.client.get("/"), "Library")
+
+    def test_feed_loads_only_the_current_page(self):
+        from django.db.models.signals import post_init
+        for i in range(20):
+            self.sale(f"Sale {i}")
+            self.post(f"Post {i}")
+        loaded = []
+        def track(sender, instance, **kwargs):
+            loaded.append(instance)
+        post_init.connect(track, sender=MarketItem)
+        post_init.connect(track, sender=LostFoundPost)
+        try:
+            response = self.client.get("/")
+        finally:
+            post_init.disconnect(track, sender=MarketItem)
+            post_init.disconnect(track, sender=LostFoundPost)
+        self.assertEqual(response.context["total"], 40)
+        self.assertEqual(len(loaded), 12)  # one page, not all 40 listings

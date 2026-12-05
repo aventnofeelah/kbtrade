@@ -7,12 +7,12 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Q
+from django.db.models import CharField, Q, Value
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView
 
 from .forms import ListingForm, LostFoundFilterForm, LostFoundPostForm
-from .models import Category, LostFoundPost, MarketItem
+from .models import Category, LostFoundPost, MarketItem, PickupArea
 
 
 class LostFoundListView(ListView):
@@ -63,31 +63,66 @@ class LostFoundCreateView(LoginRequiredMixin, CreateView):
 
 
 
+FEED_PAGE_SIZE = 12
+
+
 def feed(request, kind=None):
+    """Campus feed. Filtering, sorting and pagination run in the database; only one page is loaded."""
     kind = kind or request.GET.get("kind", "")
     query = request.GET.get("q", "").strip()
     category = request.GET.get("category", "")
-    sort = request.GET.get("sort", "newest")
-    market = MarketItem.objects.filter(is_active=True).select_related("category", "author")
-    lost = LostFoundPost.objects.filter(is_active=True).select_related("category", "author")
+    pickup = request.GET.get("pickup", "")
+    if pickup not in PickupArea.values:
+        pickup = ""
+    sort = "oldest" if request.GET.get("sort") == "oldest" else "newest"
+
+    filters = Q(is_active=True)
     if query:
         search = Q(title__icontains=query) | Q(description__icontains=query) | Q(location__icontains=query)
-        market, lost = market.filter(search), lost.filter(search)
+        # "library" should also find listings whose pickup area is the Library.
+        areas = [value for value, label in PickupArea.choices if query.lower() in label.lower()]
+        if areas:
+            search |= Q(pickup_area__in=areas)
+        filters &= search
     if category:
-        market, lost = market.filter(category__name=category), lost.filter(category__name=category)
+        filters &= Q(category__name=category)
+    if pickup:
+        filters &= Q(pickup_area=pickup)
+    market = MarketItem.objects.filter(filters)
+    lost = LostFoundPost.objects.filter(filters)
     if kind == "sale":
         lost = lost.none()
     elif kind in ("lost", "found", "lostfound"):
         market = market.none()
         if kind != "lostfound":
             lost = lost.filter(kind=kind)
-    items = sorted(chain(market, lost), key=lambda item: item.created_at, reverse=sort != "oldest")
-    page = Paginator(items, 12).get_page(request.GET.get("page"))
+
+    # One UNION query over both tables returns (section, id, date) rows, already sorted.
+    # The paginator turns it into COUNT + LIMIT/OFFSET queries.
+    def rows(qs, section):
+        # order_by() drops the model's default ordering: only the combined query may be ordered.
+        return qs.order_by().annotate(feed_section=Value(section, output_field=CharField())).values(
+            "feed_section", "pk", "created_at")
+    order = "created_at" if sort == "oldest" else "-created_at"
+    combined = rows(market, "market").union(rows(lost, "lostfound"), all=True).order_by(order)
+    page = Paginator(combined, FEED_PAGE_SIZE).get_page(request.GET.get("page"))
+
+    # Load full objects only for the rows on this page, keeping the database order.
+    page_rows = list(page.object_list)
+    loaded = {}
+    for section, model in (("market", MarketItem), ("lostfound", LostFoundPost)):
+        ids = [row["pk"] for row in page_rows if row["feed_section"] == section]
+        if ids:
+            for item in model.objects.filter(pk__in=ids).select_related("category", "author"):
+                loaded[section, item.pk] = item
+    items = [loaded[row["feed_section"], row["pk"]] for row in page_rows]
+
     params = request.GET.copy()
     params.pop("page", None)
     return render(request, "feed.html", {
-        "page_obj": page, "items": page.object_list, "total": len(items),
+        "page_obj": page, "items": items, "total": page.paginator.count,
         "kind": kind, "q": query, "selected_category": category, "sort": sort,
+        "pickup": pickup, "pickup_choices": PickupArea.choices,
         "querystring": params.urlencode(),
         "categories": Category.objects.values_list("name", flat=True).distinct().order_by("name"),
     })
