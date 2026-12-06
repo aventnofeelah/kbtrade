@@ -1,3 +1,4 @@
+import logging
 from itertools import chain
 
 from django.contrib import messages
@@ -7,12 +8,15 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import DatabaseError
 from django.db.models import CharField, Q, Value
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView
 
 from .forms import ListingForm, LostFoundFilterForm, LostFoundPostForm
 from .models import Category, LostFoundPost, MarketItem, PickupArea
+
+logger = logging.getLogger(__name__)
 
 
 class LostFoundListView(ListView):
@@ -67,7 +71,10 @@ FEED_PAGE_SIZE = 12
 
 
 def feed(request, kind=None):
-    """Campus feed. Filtering, sorting and pagination run in the database; only one page is loaded."""
+    """Campus feed. Filtering, sorting and pagination run in the database; only one page is loaded.
+
+    If the database can't be reached the page still renders, with a Retry state and HTTP 503.
+    """
     kind = kind or request.GET.get("kind", "")
     query = request.GET.get("q", "").strip()
     category = request.GET.get("category", "")
@@ -75,7 +82,22 @@ def feed(request, kind=None):
     if pickup not in PickupArea.values:
         pickup = ""
     sort = "oldest" if request.GET.get("sort") == "oldest" else "newest"
+    params = request.GET.copy()
+    params.pop("page", None)
+    context = {
+        "kind": kind, "q": query, "selected_category": category, "sort": sort,
+        "pickup": pickup, "pickup_choices": PickupArea.choices, "querystring": params.urlencode(),
+    }
+    try:
+        context.update(_feed_page(request, kind, query, category, pickup, sort))
+    except DatabaseError:
+        logger.exception("Feed could not be loaded from the database")
+        context.update(feed_error=True, items=[], total=0, page_obj=None, categories=[])
+        return render(request, "feed.html", context, status=503)
+    return render(request, "feed.html", context)
 
+
+def _feed_page(request, kind, query, category, pickup, sort):
     filters = Q(is_active=True)
     if query:
         search = Q(title__icontains=query) | Q(description__icontains=query) | Q(location__icontains=query)
@@ -117,15 +139,11 @@ def feed(request, kind=None):
                 loaded[section, item.pk] = item
     items = [loaded[row["feed_section"], row["pk"]] for row in page_rows]
 
-    params = request.GET.copy()
-    params.pop("page", None)
-    return render(request, "feed.html", {
+    return {
         "page_obj": page, "items": items, "total": page.paginator.count,
-        "kind": kind, "q": query, "selected_category": category, "sort": sort,
-        "pickup": pickup, "pickup_choices": PickupArea.choices,
-        "querystring": params.urlencode(),
-        "categories": Category.objects.values_list("name", flat=True).distinct().order_by("name"),
-    })
+        # Evaluated here so that a database error is caught above, not while rendering.
+        "categories": list(Category.objects.values_list("name", flat=True).distinct().order_by("name")),
+    }
 
 
 def get_listing(section, pk, user, owner_only=False):

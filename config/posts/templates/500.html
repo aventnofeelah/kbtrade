@@ -1,0 +1,19 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · KBTrade</title>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+  <main class="container page-spacing">
+    <div class="empty-state feed-error" role="alert">
+      <h1>KBTrade is having a moment.</h1>
+      <p>We couldn't load this page. It's not you — please try again in a minute.</p>
+      <a class="button button-dark" href="" onclick="location.reload(); return false;">Retry</a>
+      <p><a href="/">Go to the home page</a></p>
+    </div>
+  </main>
+</body>
+</html>

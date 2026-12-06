@@ -77,6 +77,29 @@
   }
 
   setupForm(document);
+
+  // Feed Retry state (shown when listings could not be loaded).
+  const retryState = document.querySelector('[data-retry-state]');
+  if (retryState) {
+    const retry = retryState.querySelector('[data-retry]');
+    const message = retryState.querySelector('[data-retry-message]');
+    const reload = () => {
+      retry.textContent = 'Retrying…';
+      retry.setAttribute('aria-disabled', 'true');
+      window.location.reload();
+    };
+    const waitForNetwork = () => {
+      message.textContent = "You're offline. We'll try again as soon as you're back online.";
+      retry.textContent = 'Waiting for connection…';
+    };
+    retry.addEventListener('click', event => {
+      event.preventDefault();
+      if (retry.getAttribute('aria-disabled')) return;
+      if (navigator.onLine === false) waitForNetwork(); else reload();
+    });
+    if (navigator.onLine === false) waitForNetwork();
+    window.addEventListener('online', reload, {once: true});
+  }
   document.addEventListener('click', async event => {
     const button = event.target.closest('[data-copy]');
     if (!button) return;

@@ -398,3 +398,55 @@ class FeedFilterTests(TestCase):
             post_init.disconnect(track, sender=LostFoundPost)
         self.assertEqual(response.context["total"], 40)
         self.assertEqual(len(loaded), 12)  # one page, not all 40 listings
+
+
+from unittest import mock
+
+from django.db import OperationalError
+from django.test import override_settings
+
+
+class FeedRetryTests(TestCase):
+    """T16: the feed reads from the database and shows a Retry state when it can't."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("retry@kbtu.kz", "test-password-381")
+        self.category = Category.objects.create(name="Test lamps", section="market")
+        MarketItem.objects.create(author=self.user, title="Stored lamp", description="d",
+                                  category=self.category, price=100, condition="used")
+
+    def test_feed_lists_listings_from_the_database(self):
+        response = self.client.get("/")
+        self.assertContains(response, "Stored lamp")
+        self.assertNotContains(response, "data-retry-state")
+        MarketItem.objects.create(author=self.user, title="Added later", description="d",
+                                  category=self.category, price=100, condition="used")
+        self.assertContains(self.client.get("/"), "Added later")
+
+    def test_database_error_shows_retry_state(self):
+        with mock.patch("posts.views.Paginator.get_page", side_effect=OperationalError("database is locked")), \
+                self.assertLogs("posts.views", "ERROR"):
+            response = self.client.get("/marketplace/?q=lamp&pickup=library")
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(response, "data-retry-state", status_code=503)
+        self.assertContains(response, "load listings.", status_code=503)
+        # Retry keeps the search and filters, and the filter form stays filled in.
+        self.assertContains(response, 'href="/marketplace/?q=lamp&amp;pickup=library" data-retry', status_code=503)
+        self.assertContains(response, 'value="lamp"', status_code=503)
+        self.assertNotContains(response, "Stored lamp", status_code=503)
+        self.assertNotContains(response, "listings to explore", status_code=503)
+
+    def test_retry_state_for_signed_in_user(self):
+        self.client.force_login(self.user)
+        with mock.patch("posts.views._feed_page", side_effect=OperationalError("timeout")), \
+                self.assertLogs("posts.views", "ERROR"):
+            response = self.client.get("/")
+        self.assertContains(response, "data-retry-state", status_code=503)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    @override_settings(DEBUG=False)
+    def test_server_error_page_offers_retry(self):
+        from django.template.loader import render_to_string
+        html = render_to_string("500.html")
+        self.assertIn("Retry", html)
+        self.assertIn("/static/css/site.css", html)

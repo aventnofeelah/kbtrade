@@ -2305,3 +2305,17 @@ a:hover {
 .delete-note {
   margin:6px 0 22px;
 }
+
+/* Feed Retry state */
+.feed-error {
+  border-style:solid;
+  border-color:#efd6cf;
+  background:#fff8f5;
+}
+.feed-error>.icon {
+  color:#a63636;
+}
+.feed-error [aria-disabled] {
+  opacity:.7;
+  cursor:progress;
+}
