@@ -4,28 +4,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffbd30">
+  <meta name="theme-color" content="#ffffff">
   <title>{% block title %}Campus marketplace{% endblock %} · KBTrade</title>
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   <script src="{% static 'js/site.js' %}" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
-  <div class="utility"><div class="container"><span>Good finds. Familiar faces. <strong>Your campus, connected.</strong></span><span>KBTU community <span class="tiny-dot"></span> Almaty, KZ</span></div></div>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header">
     <div class="container header-main">
-      <a class="brand" href="{% url 'posts:feed' %}" aria-label="KBTrade home"><span class="brand-mark">k<span>↗</span></span><span>KBTrade<small>THE CAMPUS MARKETPLACE</small></span></a>
-      <form class="header-search" action="{% url 'posts:feed' %}" method="get"><span class="search-prefix">All listings</span><input name="q" value="{{ q }}" aria-label="Search campus listings" placeholder="What are you looking for?"><button aria-label="Search" type="submit">{% include 'includes/icon.html' with name='search' %}</button></form>
+      <a class="brand" href="{% url 'posts:home' %}" aria-label="KBTrade home"><span class="brand-mark">k<span>↗</span></span><span>KBTrade<small>THE CAMPUS MARKETPLACE</small></span></a>
+      <form class="header-search" action="{% url 'posts:feed' %}" method="get"><span class="search-prefix">All listings</span><input type="search" name="q" value="{{ q }}" aria-label="Search all listings" placeholder="Search all listings…" autocomplete="off"><button aria-label="Search" type="submit">{% include 'includes/icon.html' with name='search' %}</button></form>
       <a class="account-link" href="{% if user.is_authenticated %}{% url 'users:profile' %}{% else %}{% url 'users:login' %}{% endif %}">{% include 'includes/icon.html' with name='user' %}<span><small>{% if user.is_authenticated %}Hello, {{ user.first_name|default:'student' }}{% else %}Welcome to KBTrade{% endif %}</small><strong>My account</strong></span></a>
       <a class="button button-yellow header-add" href="{% url 'posts:create' %}" {% if user.is_authenticated %}data-modal{% endif %}><span>＋</span> New listing</a>
     </div>
-    <div class="nav-line"><nav class="container main-nav" aria-label="Main navigation"><a class="category-nav" href="{% url 'posts:feed' %}#categories">{% include 'includes/icon.html' with name='grid' %} Browse categories <span>⌄</span></a><a href="{% url 'posts:feed' %}" class="{% if not kind %}selected{% endif %}">Discover</a><a href="{% url 'posts:marketplace' %}" class="{% if kind == 'sale' %}selected{% endif %}">Marketplace</a><a href="{% url 'posts:lostfound' %}" class="{% if kind == 'lostfound' or kind == 'lost' or kind == 'found' %}selected{% endif %}">Lost &amp; Found</a><a href="{% url 'posts:my_listings' %}">My listings</a><span class="nav-community">{% include 'includes/icon.html' with name='shield' %} Exclusively for @kbtu.kz</span></nav></div>
+    {% with current=request.resolver_match.url_name %}
+    <div class="nav-line"><nav class="container main-nav" aria-label="Main navigation"><a href="{% url 'posts:home' %}"{% if current == 'home' %} class="selected" aria-current="page"{% endif %}>Home</a><a href="{% url 'posts:marketplace' %}"{% if current == 'marketplace' %} class="selected" aria-current="page"{% endif %}>Marketplace</a><a href="{% url 'posts:lostfound' %}"{% if current == 'lostfound' %} class="selected" aria-current="page"{% endif %}>Lost &amp; Found</a>{% if user.is_authenticated %}<a href="{% url 'posts:my_listings' %}"{% if current == 'my_listings' %} class="selected" aria-current="page"{% endif %}>My listings</a>{% endif %}<span class="nav-community">{% include 'includes/icon.html' with name='shield' %} Only for @kbtu.kz students</span></nav></div>
+    {% endwith %}
   </header>
   <main id="main-content">
     {% if messages %}<div class="container notices" role="status">{% for message in messages %}<div class="notice">{{ message }}</div>{% endfor %}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
-  <footer class="site-footer"><div class="container footer-main"><a class="brand" href="{% url 'posts:feed' %}"><span class="brand-mark">k<span>↗</span></span><span>KBTrade<small>A LITTLE CLOSER TO YOUR COMMUNITY.</small></span></a><p>Buy, sell, and find your way back to what matters.<br>Made for students. Made for KBTU.</p><a href="{% url 'posts:create' %}" {% if user.is_authenticated %}data-modal{% endif %}>Share something with campus ↗</a></div><div class="container footer-bottom"><span>© {% now 'Y' %} KBTrade. A student community project.</span><span>Meet on campus. Trade with care.</span></div></footer>
+  <footer class="site-footer"><div class="container footer-main"><a class="brand" href="{% url 'posts:home' %}"><span class="brand-mark">k<span>↗</span></span><span>KBTrade<small>A LITTLE CLOSER TO YOUR COMMUNITY.</small></span></a><p>Buy, sell, and find your way back to what matters.<br>Made for students. Made for KBTU.</p><a href="{% url 'posts:create' %}" {% if user.is_authenticated %}data-modal{% endif %}>Share something with campus ↗</a></div><div class="container footer-bottom"><span>© {% now 'Y' %} KBTrade. A student community project.</span><span>Meet on campus. Trade with care.</span></div></footer>
   <dialog id="listing-dialog" aria-labelledby="listing-form-title"><button type="button" class="dialog-close" aria-label="Close listing form">×</button><div id="dialog-content"></div></dialog>
 </body>
 </html>

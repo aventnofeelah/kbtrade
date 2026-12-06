@@ -11,7 +11,7 @@
     <div class="detail-copy">
       <div class="detail-tags">
         <span class="badge badge-{{ item.listing_kind }}">{% if item.section == 'market' %}For sale{% else %}{{ item.get_kind_display }}{% endif %}</span>
-        <a class="subtle" href="{% url 'posts:feed' %}?category={{ item.category.name|urlencode }}#listings">{{ item.category.name }}</a>
+        <a class="subtle" href="{% if item.section == 'market' %}{% url 'posts:marketplace' %}{% else %}{% url 'posts:lostfound' %}{% endif %}?category={{ item.category.name|urlencode }}">{{ item.category.name }}</a>
         {% if item.is_closed %}<span class="state-pill">{{ item.get_status_display }}</span>{% endif %}
         {% if not item.is_active %}<span class="state-pill">Hidden from feed</span>{% endif %}
       </div>
@@ -88,7 +88,7 @@
 
   {% if related %}
   <section class="related-listings">
-    <div class="section-heading"><h2>More in {{ item.category.name }}</h2><a href="{% url 'posts:feed' %}?category={{ item.category.name|urlencode }}#listings">See all ↗</a></div>
+    <div class="section-heading"><h2>More in {{ item.category.name }}</h2><a href="{% if item.section == 'market' %}{% url 'posts:marketplace' %}{% else %}{% url 'posts:lostfound' %}{% endif %}?category={{ item.category.name|urlencode }}">See all</a></div>
     <div class="listing-grid">{% for item in related %}{% include 'includes/listing_card.html' %}{% endfor %}</div>
   </section>
   {% endif %}

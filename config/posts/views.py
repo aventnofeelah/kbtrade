@@ -6,10 +6,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError
-from django.db.models import CharField, Q, Value
+from django.db.models import CharField, Count, Q, Value
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView
 
@@ -70,26 +71,67 @@ class LostFoundCreateView(LoginRequiredMixin, CreateView):
 FEED_PAGE_SIZE = 12
 
 
-def feed(request, kind=None):
-    """Campus feed. Filtering, sorting and pagination run in the database; only one page is loaded.
+HOME_ROW_SIZE = 4
+BROWSE_PARAMS = ("q", "category", "pickup", "kind", "sort", "page")
+SECTION_PAGES = {
+    # kind -> (page title, url name, sections whose categories are listed)
+    "": ("All listings", "posts:feed", ("market", "lostfound")),
+    "sale": ("Marketplace", "posts:marketplace", ("market",)),
+    "lostfound": ("Lost & Found", "posts:lostfound", ("lostfound",)),
+    "lost": ("Lost & Found", "posts:lostfound", ("lostfound",)),
+    "found": ("Lost & Found", "posts:lostfound", ("lostfound",)),
+}
 
+
+def home(request):
+    """Short start page: search, the two sections and the newest available listings in each."""
+    if any(request.GET.get(name) for name in BROWSE_PARAMS):
+        # Old links like /?q=lamp&kind=sale used to be the feed: send them to the listings page.
+        return redirect(f"{reverse('posts:feed')}?{request.GET.urlencode()}")
+    market = MarketItem.objects.filter(is_active=True, status=MarketItem.Status.ACTIVE)
+    lostfound = LostFoundPost.objects.filter(is_active=True, status=LostFoundPost.Status.OPEN)
+    try:
+        counts = lostfound.aggregate(lost=Count("pk", filter=Q(kind="lost")),
+                                     found=Count("pk", filter=Q(kind="found")))
+        context = {
+            "market_items": list(market.select_related("category", "author")[:HOME_ROW_SIZE]),
+            "lostfound_items": list(lostfound.select_related("category", "author")[:HOME_ROW_SIZE]),
+            "market_count": market.count(),
+            "lost_count": counts["lost"],
+            "found_count": counts["found"],
+        }
+    except DatabaseError:
+        logger.exception("Home page could not be loaded from the database")
+        return render(request, "campus_home.html", {"feed_error": True}, status=503)
+    return render(request, "campus_home.html", context)
+
+
+def feed(request, kind=None):
+    """Listings page for one section (Marketplace, Lost & Found) or for all of them (search results).
+
+    Filtering, sorting and pagination run in the database; only one page is loaded.
     If the database can't be reached the page still renders, with a Retry state and HTTP 503.
     """
-    kind = kind or request.GET.get("kind", "")
+    requested = request.GET.get("kind", "")
+    if kind == "lostfound":
+        kind = requested if requested in ("lost", "found") else "lostfound"
+    elif kind is None:
+        kind = requested if requested in ("sale", "lost", "found") else ""
     query = request.GET.get("q", "").strip()
     category = request.GET.get("category", "")
     pickup = request.GET.get("pickup", "")
-    if pickup not in PickupArea.values:
+    if pickup not in PickupArea.values or kind == "lost":
         pickup = ""
     sort = "oldest" if request.GET.get("sort") == "oldest" else "newest"
-    params = request.GET.copy()
-    params.pop("page", None)
+    title, url_name, sections = SECTION_PAGES[kind]
     context = {
-        "kind": kind, "q": query, "selected_category": category, "sort": sort,
-        "pickup": pickup, "pickup_choices": PickupArea.choices, "querystring": params.urlencode(),
+        "kind": kind, "q": query, "selected_category": category, "sort": sort, "pickup": pickup,
+        "pickup_choices": PickupArea.choices, "page_title": title, "page_url": reverse(url_name),
+        "section": "market" if kind == "sale" else "lostfound" if kind else "",
+        "active_filters": bool(query or category or pickup),
     }
     try:
-        context.update(_feed_page(request, kind, query, category, pickup, sort))
+        context.update(_feed_page(request, kind, query, category, pickup, sort, sections))
     except DatabaseError:
         logger.exception("Feed could not be loaded from the database")
         context.update(feed_error=True, items=[], total=0, page_obj=None, categories=[])
@@ -97,19 +139,8 @@ def feed(request, kind=None):
     return render(request, "feed.html", context)
 
 
-def _feed_page(request, kind, query, category, pickup, sort):
-    filters = Q(is_active=True)
-    if query:
-        search = Q(title__icontains=query) | Q(description__icontains=query) | Q(location__icontains=query)
-        # "library" should also find listings whose pickup area is the Library.
-        areas = [value for value, label in PickupArea.choices if query.lower() in label.lower()]
-        if areas:
-            search |= Q(pickup_area__in=areas)
-        filters &= search
-    if category:
-        filters &= Q(category__name=category)
-    if pickup:
-        filters &= Q(pickup_area=pickup)
+def _scoped(filters, kind):
+    """Market and lost & found querysets for the page's kind."""
     market = MarketItem.objects.filter(filters)
     lost = LostFoundPost.objects.filter(filters)
     if kind == "sale":
@@ -118,6 +149,33 @@ def _feed_page(request, kind, query, category, pickup, sort):
         market = market.none()
         if kind != "lostfound":
             lost = lost.filter(kind=kind)
+    return market, lost
+
+
+def _feed_page(request, kind, query, category, pickup, sort, sections):
+    filters = Q(is_active=True)
+    if query:
+        search = Q(title__icontains=query) | Q(description__icontains=query) | Q(location__icontains=query)
+        # "library" should also find listings whose pickup area is the Library.
+        areas = [value for value, label in PickupArea.choices if query.lower() in label.lower()]
+        if areas:
+            search |= Q(pickup_area__in=areas)
+        filters &= search
+    if pickup:
+        filters &= Q(pickup_area=pickup)
+
+    # Category counts follow the other filters, so each number says what clicking it will show.
+    counts = {}
+    for qs in _scoped(filters, kind):
+        for name, n in qs.order_by().values("category__name").annotate(n=Count("pk")).values_list(
+                "category__name", "n"):
+            counts[name] = counts.get(name, 0) + n
+    names = Category.objects.filter(section__in=sections).values_list("name", flat=True).distinct().order_by("name")
+    categories = [(name, counts.get(name, 0)) for name in names]
+
+    if category:
+        filters &= Q(category__name=category)
+    market, lost = _scoped(filters, kind)
 
     # One UNION query over both tables returns (section, id, date) rows, already sorted.
     # The paginator turns it into COUNT + LIMIT/OFFSET queries.
@@ -139,11 +197,7 @@ def _feed_page(request, kind, query, category, pickup, sort):
                 loaded[section, item.pk] = item
     items = [loaded[row["feed_section"], row["pk"]] for row in page_rows]
 
-    return {
-        "page_obj": page, "items": items, "total": page.paginator.count,
-        # Evaluated here so that a database error is caught above, not while rendering.
-        "categories": list(Category.objects.values_list("name", flat=True).distinct().order_by("name")),
-    }
+    return {"page_obj": page, "items": items, "total": page.paginator.count, "categories": categories}
 
 
 def get_listing(section, pk, user, owner_only=False):

@@ -20,7 +20,7 @@ class AccountTests(TestCase):
     def test_login_and_authenticated_registration_redirect(self):
         response = self.client.post("/login/", {"username": self.user.email, "password": "test-password-381"})
         self.assertEqual(response.status_code, 302)
-        self.assertRedirects(self.client.get("/register/"), "/home/")
+        self.assertRedirects(self.client.get("/register/"), "/")
 
     def test_account_pages_render(self):
         self.client.force_login(self.user)
@@ -56,7 +56,7 @@ class AccountTests(TestCase):
         response = self.client.post("/register/verify/", {
             "code": code, "first_name": "New", "last_name": "Student",
             "password1": "New-strong-test-password-762!", "password2": "New-strong-test-password-762!"})
-        self.assertRedirects(response, "/home/")
+        self.assertRedirects(response, "/")
         self.assertTrue(get_user_model().objects.filter(email="new@kbtu.kz").exists())
 
     def test_password_change_keeps_account_signed_in(self):

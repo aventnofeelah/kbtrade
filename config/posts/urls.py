@@ -4,7 +4,8 @@ from . import views
 app_name = "posts"
 
 urlpatterns = [
-    path("", views.feed, name="feed"),
+    path("", views.home, name="home"),
+    path("listings/", views.feed, name="feed"),
     path("marketplace/", views.feed, {"kind": "sale"}, name="marketplace"),
     path("lost-found/", views.feed, {"kind": "lostfound"}, name="lostfound"),
     path("lost-found/new/", views.listing_form, {"default_kind": "lost"}, name="lostfound_create"),

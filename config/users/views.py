@@ -16,7 +16,7 @@ RESEND_COOLDOWN = 60  # seconds
 
 def register(request):
     if request.user.is_authenticated:
-        return redirect("users:home")
+        return redirect("posts:home")
 
     form = EmailForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -63,13 +63,12 @@ def verify_email(request):
                 verification.delete()
             del request.session["reg_email"]
             login(request, user)
-            return redirect("users:home")
+            return redirect("posts:home")
 
     return render(request, "verify.html", {"form": form, "email": email})
 
 def home(request):
-    from posts.views import feed
-    return feed(request)
+    return redirect("posts:home")
 
 
 
@@ -101,7 +100,7 @@ def delete_account(request):
         logout(request)
         messages.success(request, "Your account has been deleted. Your data will be erased within "
                                   f"{settings.DATA_RETENTION_DAYS} days.")
-        return redirect("posts:feed")
+        return redirect("posts:home")
     return render(request, "account_delete.html", {
         "form": form, "account_tab": "delete", "retention_days": settings.DATA_RETENTION_DAYS,
     })

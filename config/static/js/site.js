@@ -78,6 +78,15 @@
 
   setupForm(document);
 
+  // Filters: open on wide screens, folded on phones unless a filter is active.
+  const filterPanel = document.querySelector('[data-filter-panel]');
+  if (filterPanel && window.matchMedia('(max-width: 900px)').matches && !filterPanel.hasAttribute('data-has-filters')) {
+    filterPanel.removeAttribute('open');
+  }
+  document.querySelectorAll('[data-autosubmit]').forEach(field => {
+    field.addEventListener('change', () => field.form.requestSubmit());
+  });
+
   // Feed Retry state (shown when listings could not be loaded).
   const retryState = document.querySelector('[data-retry-state]');
   if (retryState) {

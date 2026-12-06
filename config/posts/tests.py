@@ -57,7 +57,7 @@ class ListingTests(TestCase):
     def test_hidden_items_are_private(self):
         item = MarketItem.objects.create(author=self.user, title="Hidden lamp", description="Lamp",
                                         category=self.category, price=4500, condition="used", is_active=False)
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Hidden lamp")
         self.assertEqual(self.client.get(f"/listings/market/{item.pk}/").status_code, 404)
@@ -115,13 +115,13 @@ class ListingTests(TestCase):
                                   category=self.category, price=4500, condition="used")
         LostFoundPost.objects.create(author=self.other, title="Lost keys", description="Blue keyring",
                                      category=self.lost_category, kind="lost", location="Library", event_date="2026-01-01")
-        response = self.client.get("/", {"q": "Library"})
+        response = self.client.get("/listings/", {"q": "Library"})
         self.assertContains(response, "Lost keys")
         self.assertNotContains(response, "Desk lamp")
-        response = self.client.get("/", {"category": self.category.name})
+        response = self.client.get("/listings/", {"category": self.category.name})
         self.assertContains(response, "Desk lamp")
         self.assertNotContains(response, "Lost keys")
-        response = self.client.get("/", {"kind": "sale"})
+        response = self.client.get("/listings/", {"kind": "sale"})
         self.assertNotContains(response, "Lost keys")
 
 
@@ -309,14 +309,14 @@ class FeedFilterTests(TestCase):
         self.sale("Library book", area="library")
         self.post("Dorm keys", area="dorm")
         self.post("Lost dorm card", kind="lost", area="")
-        response = self.client.get("/", {"pickup": "dorm"})
+        response = self.client.get("/listings/", {"pickup": "dorm"})
         self.assertEqual(sorted(self.titles(response)), ["Dorm kettle", "Dorm keys"])
         self.assertEqual(response.context["total"], 2)
         self.assertEqual(response.context["pickup"], "dorm")
 
     def test_unknown_pickup_value_is_ignored(self):
         self.sale("Library book")
-        response = self.client.get("/", {"pickup": "moon"})
+        response = self.client.get("/listings/", {"pickup": "moon"})
         self.assertEqual(self.titles(response), ["Library book"])
         self.assertEqual(response.context["pickup"], "")
 
@@ -325,14 +325,14 @@ class FeedFilterTests(TestCase):
         self.sale("Physics book", area="dorm")
         self.sale("Calculus notes", area="library")
         self.post("Calculus keys", area="dorm")
-        response = self.client.get("/", {"pickup": "dorm", "q": "calculus", "kind": "sale",
+        response = self.client.get("/listings/", {"pickup": "dorm", "q": "calculus", "kind": "sale",
                                          "category": self.books.name})
         self.assertEqual(self.titles(response), ["Calculus book"])
 
     def test_search_matches_pickup_area_name(self):
         self.sale("Desk lamp", area="library")
         self.sale("Chair", area="dorm")
-        response = self.client.get("/", {"q": "Library"})
+        response = self.client.get("/listings/", {"q": "Library"})
         self.assertEqual(self.titles(response), ["Desk lamp"])
 
     def test_sorting_and_pagination_across_sections(self):
@@ -342,12 +342,12 @@ class FeedFilterTests(TestCase):
         for i in range(15):
             item = self.sale(f"Item {i:02d}") if i % 2 else self.post(f"Item {i:02d}")
             type(item).objects.filter(pk=item.pk).update(created_at=start + timedelta(hours=i))
-        page1 = self.client.get("/")
+        page1 = self.client.get("/listings/")
         self.assertEqual(page1.context["total"], 15)
         self.assertEqual(self.titles(page1), [f"Item {i:02d}" for i in range(14, 2, -1)])
-        page2 = self.client.get("/", {"page": 2})
+        page2 = self.client.get("/listings/", {"page": 2})
         self.assertEqual(self.titles(page2), ["Item 02", "Item 01", "Item 00"])
-        oldest = self.client.get("/", {"sort": "oldest"})
+        oldest = self.client.get("/listings/", {"sort": "oldest"})
         self.assertEqual(self.titles(oldest)[:3], ["Item 00", "Item 01", "Item 02"])
 
     def test_feed_query_count_does_not_grow_with_listings(self):
@@ -355,7 +355,7 @@ class FeedFilterTests(TestCase):
             from django.db import connection
             from django.test.utils import CaptureQueriesContext
             with CaptureQueriesContext(connection) as ctx:
-                self.client.get("/")
+                self.client.get("/listings/")
             return len(ctx.captured_queries)
         for i in range(3):
             self.sale(f"Few {i}")
@@ -369,17 +369,19 @@ class FeedFilterTests(TestCase):
     def test_filter_state_is_kept_in_form_and_pagination(self):
         for i in range(13):
             self.sale(f"Dorm item {i}", area="dorm")
-        response = self.client.get("/", {"pickup": "dorm"})
-        self.assertContains(response, '<option value="dorm" selected>')
+        response = self.client.get("/listings/", {"pickup": "dorm"})
+        self.assertContains(response, 'aria-current="true">Dormitory')
+        self.assertContains(response, '<input type="hidden" name="pickup" value="dorm">')
         self.assertContains(response, "pickup=dorm&amp;page=2")
 
     def test_pickup_select_hidden_on_lost_tab(self):
-        self.assertContains(self.client.get("/"), 'name="pickup"')
-        self.assertNotContains(self.client.get("/", {"kind": "lost"}), 'name="pickup"')
+        self.assertContains(self.client.get("/listings/"), "<h2>Pickup area</h2>")
+        self.assertNotContains(self.client.get("/listings/", {"kind": "lost"}), "<h2>Pickup area</h2>")
+        self.assertNotContains(self.client.get("/lost-found/", {"kind": "lost"}), "<h2>Pickup area</h2>")
 
     def test_card_shows_pickup_area(self):
         self.sale("Library book", area="library")
-        self.assertContains(self.client.get("/"), "Library")
+        self.assertContains(self.client.get("/listings/"), "Library")
 
     def test_feed_loads_only_the_current_page(self):
         from django.db.models.signals import post_init
@@ -392,7 +394,7 @@ class FeedFilterTests(TestCase):
         post_init.connect(track, sender=MarketItem)
         post_init.connect(track, sender=LostFoundPost)
         try:
-            response = self.client.get("/")
+            response = self.client.get("/listings/")
         finally:
             post_init.disconnect(track, sender=MarketItem)
             post_init.disconnect(track, sender=LostFoundPost)
@@ -416,12 +418,12 @@ class FeedRetryTests(TestCase):
                                   category=self.category, price=100, condition="used")
 
     def test_feed_lists_listings_from_the_database(self):
-        response = self.client.get("/")
+        response = self.client.get("/listings/")
         self.assertContains(response, "Stored lamp")
         self.assertNotContains(response, "data-retry-state")
         MarketItem.objects.create(author=self.user, title="Added later", description="d",
                                   category=self.category, price=100, condition="used")
-        self.assertContains(self.client.get("/"), "Added later")
+        self.assertContains(self.client.get("/listings/"), "Added later")
 
     def test_database_error_shows_retry_state(self):
         with mock.patch("posts.views.Paginator.get_page", side_effect=OperationalError("database is locked")), \
@@ -440,9 +442,9 @@ class FeedRetryTests(TestCase):
         self.client.force_login(self.user)
         with mock.patch("posts.views._feed_page", side_effect=OperationalError("timeout")), \
                 self.assertLogs("posts.views", "ERROR"):
-            response = self.client.get("/")
+            response = self.client.get("/listings/")
         self.assertContains(response, "data-retry-state", status_code=503)
-        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/listings/").status_code, 200)
 
     @override_settings(DEBUG=False)
     def test_server_error_page_offers_retry(self):
@@ -450,3 +452,88 @@ class FeedRetryTests(TestCase):
         html = render_to_string("500.html")
         self.assertIn("Retry", html)
         self.assertIn("/static/css/site.css", html)
+
+
+class PageStructureTests(TestCase):
+    """Home page plus separate Marketplace, Lost & Found and search pages."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("pages@kbtu.kz", "test-password-381")
+        self.books = Category.objects.create(name="Test books", section="market")
+        self.tech = Category.objects.create(name="Test tech", section="market")
+        self.keys = Category.objects.create(name="Test keys", section="lostfound")
+
+    def sale(self, title, category=None, **extra):
+        return MarketItem.objects.create(author=self.user, title=title, description="d", price=100,
+                                         condition="used", category=category or self.books, **extra)
+
+    def post(self, title, kind="lost", **extra):
+        return LostFoundPost.objects.create(author=self.user, title=title, description="d", category=self.keys,
+                                            kind=kind, location="Library", event_date="2026-11-01", **extra)
+
+    @staticmethod
+    def counts(response):
+        # Categories seeded by migrations are listed too; only look at this test's ones.
+        return {name: n for name, n in response.context["categories"] if name.startswith("Test ")}
+
+    def test_home_shows_both_sections_with_newest_available_items(self):
+        self.sale("Fresh textbook")
+        self.sale("Sold textbook", status="sold")
+        self.sale("Hidden textbook", is_active=False)
+        self.post("Lost keys")
+        self.post("Found card", kind="found")
+        self.post("Returned wallet", kind="found", status="resolved")
+        response = self.client.get("/")
+        self.assertTemplateUsed(response, "campus_home.html")
+        self.assertContains(response, "Fresh textbook")
+        self.assertContains(response, "Lost keys")
+        for hidden in ("Sold textbook", "Hidden textbook", "Returned wallet"):
+            self.assertNotContains(response, hidden)
+        self.assertEqual((response.context["market_count"], response.context["lost_count"],
+                          response.context["found_count"]), (1, 1, 1))
+        self.assertNotContains(response, "data-filter-panel")
+        self.assertContains(response, 'href="/marketplace/" class="selected" aria-current="page"', count=0)
+        self.assertContains(response, 'class="selected" aria-current="page">Home')
+
+    def test_old_feed_links_on_home_go_to_listings_page(self):
+        self.assertRedirects(self.client.get("/", {"q": "lamp", "kind": "sale"}), "/listings/?q=lamp&kind=sale")
+
+    def test_home_database_error_shows_retry(self):
+        from unittest import mock
+        from django.db import OperationalError
+        with mock.patch.object(type(MarketItem.objects.none()), "count", side_effect=OperationalError("down")), \
+                self.assertLogs("posts.views", "ERROR"):
+            response = self.client.get("/")
+        self.assertContains(response, "data-retry-state", status_code=503)
+
+    def test_marketplace_lists_only_sales_with_category_counts(self):
+        self.sale("Algebra book")
+        self.sale("Old laptop", category=self.tech)
+        self.post("Lost keys")
+        response = self.client.get("/marketplace/")
+        self.assertContains(response, "Algebra book")
+        self.assertNotContains(response, "Lost keys")
+        self.assertEqual(self.counts(response), {"Test books": 1, "Test tech": 1})
+        self.assertContains(response, 'class="selected" aria-current="page">Marketplace')
+        # Counts follow the search, and picking a category narrows the grid.
+        response = self.client.get("/marketplace/", {"q": "laptop"})
+        self.assertEqual(self.counts(response), {"Test books": 0, "Test tech": 1})
+        response = self.client.get("/marketplace/", {"category": "Test tech"})
+        self.assertEqual([item.title for item in response.context["items"]], ["Old laptop"])
+
+    def test_lost_and_found_tabs(self):
+        self.post("Lost keys")
+        self.post("Found card", kind="found")
+        self.sale("Algebra book")
+        all_items = self.client.get("/lost-found/")
+        self.assertEqual({i.title for i in all_items.context["items"]}, {"Lost keys", "Found card"})
+        self.assertEqual(self.counts(all_items), {"Test keys": 2})
+        found = self.client.get("/lost-found/", {"kind": "found"})
+        self.assertEqual([i.title for i in found.context["items"]], ["Found card"])
+        self.assertContains(found, 'aria-current="page">Found')
+        # A kind from another section is ignored on this page.
+        self.assertEqual(self.client.get("/lost-found/", {"kind": "sale"}).context["kind"], "lostfound")
+
+    def test_detail_category_link_opens_its_section(self):
+        item = self.post("Lost keys")
+        self.assertContains(self.client.get(item.get_absolute_url()), 'href="/lost-found/?category=Test%20keys"')

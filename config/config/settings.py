@@ -136,8 +136,8 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 LOGIN_URL = "/login/"
 
-LOGIN_REDIRECT_URL = "users:home"
-LOGOUT_REDIRECT_URL = "users:home"
+LOGIN_REDIRECT_URL = "posts:home"
+LOGOUT_REDIRECT_URL = "posts:home"
 
 # Sessions (T26): sign students out after 8 hours without activity.
 # Every request renews the 8-hour window, so active use is not interrupted.

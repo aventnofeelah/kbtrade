@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Campus marketplace{% endblock %}
+{% block content %}
+<div class="container home">
+  <section class="home-intro">
+    <h1>Buy, sell and find lost things at KBTU.</h1>
+    <p>Only for students with an @kbtu.kz email. You meet and hand things over on campus.</p>
+    <form class="home-search" action="{% url 'posts:feed' %}" method="get" role="search">
+      {% include 'includes/icon.html' with name='search' %}
+      <label class="visually-hidden" for="home-q">Search all listings</label>
+      <input id="home-q" type="search" name="q" placeholder="Calculus textbook, kettle, AirPods…" autocomplete="off">
+      <button class="button button-dark" type="submit">Search</button>
+    </form>
+  </section>
+
+  {% if feed_error %}
+    <div class="empty-state feed-error" role="alert" data-retry-state>{% include 'includes/icon.html' with name='refresh' %}<h3>We couldn't load listings.</h3><p data-retry-message>Something went wrong on our side. Try again in a moment.</p><a class="button button-dark" href="{{ request.get_full_path }}" data-retry>Retry</a></div>
+  {% else %}
+  <div class="home-sections">
+    <a class="section-door door-market" href="{% url 'posts:marketplace' %}">
+      <h2>Marketplace</h2>
+      <p>Textbooks, tech, clothes and dorm things from other students.</p>
+      <span class="door-stat"><strong>{{ market_count }}</strong> item{{ market_count|pluralize }} for sale</span>
+      <span class="door-link">Browse Marketplace</span>
+    </a>
+    <a class="section-door door-lost" href="{% url 'posts:lostfound' %}">
+      <h2>Lost &amp; Found</h2>
+      <p>Lost something on campus, or found something that isn't yours.</p>
+      <span class="door-stat"><strong>{{ lost_count }}</strong> lost, <strong>{{ found_count }}</strong> found</span>
+      <span class="door-link">Browse Lost &amp; Found</span>
+    </a>
+  </div>
+
+  <section class="home-row" aria-labelledby="new-market">
+    <div class="row-head"><h2 id="new-market">New in Marketplace</h2><a href="{% url 'posts:marketplace' %}">See all {{ market_count }}</a></div>
+    <div class="listing-grid">{% for item in market_items %}{% include 'includes/listing_card.html' %}{% empty %}<div class="empty-state"><h3>Nothing for sale yet.</h3><p>Be the first to sell something to other students.</p><a class="button button-yellow" href="{% url 'posts:create' %}" {% if user.is_authenticated %}data-modal{% endif %}>Sell an item</a></div>{% endfor %}</div>
+  </section>
+
+  <section class="home-row" aria-labelledby="new-lost">
+    <div class="row-head"><h2 id="new-lost">Recently lost and found</h2><a href="{% url 'posts:lostfound' %}">See all {{ lost_count|add:found_count }}</a></div>
+    <div class="listing-grid">{% for item in lostfound_items %}{% include 'includes/listing_card.html' %}{% empty %}<div class="empty-state"><h3>No lost or found items right now.</h3><p>Lost something, or found something that isn't yours? Post it here.</p><a class="button button-yellow" href="{% url 'posts:create' %}?kind=lost" {% if user.is_authenticated %}data-modal{% endif %}>Post an item</a></div>{% endfor %}</div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
