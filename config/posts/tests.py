@@ -537,3 +537,22 @@ class PageStructureTests(TestCase):
     def test_detail_category_link_opens_its_section(self):
         item = self.post("Lost keys")
         self.assertContains(self.client.get(item.get_absolute_url()), 'href="/lost-found/?category=Test%20keys"')
+
+
+class ThemeTests(TestCase):
+    """Light / dark theme switch."""
+
+    def test_every_page_has_the_switch_and_applies_the_theme_before_paint(self):
+        get_user_model().objects.create_user("theme@kbtu.kz", "test-password-381")
+        for path in ("/", "/marketplace/", "/lost-found/", "/login/"):
+            response = self.client.get(path)
+            self.assertContains(response, 'data-theme-toggle aria-label="Dark theme" aria-pressed="false"')
+            html = response.content.decode()
+            # The theme is set in <head>, before the stylesheet and the page paint.
+            self.assertLess(html.index("document.documentElement.dataset.theme"), html.index("css/site.css"))
+
+    def test_stylesheet_defines_dark_theme(self):
+        from django.contrib.staticfiles import finders
+        css = open(finders.find("css/site.css")).read()
+        self.assertIn(':root[data-theme="dark"]', css)
+        self.assertIn("color-scheme:dark", css)

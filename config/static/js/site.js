@@ -78,6 +78,24 @@
 
   setupForm(document);
 
+  // Light / dark theme switch. The initial theme is set by an inline script in base.html.
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const applyTheme = theme => {
+    document.documentElement.dataset.theme = theme;
+    if (themeMeta) themeMeta.content = theme === 'dark' ? '#121614' : '#ffffff';
+    document.querySelectorAll('[data-theme-toggle]').forEach(button => {
+      button.setAttribute('aria-pressed', String(theme === 'dark'));
+    });
+  };
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  document.querySelectorAll('[data-theme-toggle]').forEach(button => {
+    button.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem('theme', next); } catch (e) {}
+    });
+  });
+
   // Filters: open on wide screens, folded on phones unless a filter is active.
   const filterPanel = document.querySelector('[data-filter-panel]');
   if (filterPanel && window.matchMedia('(max-width: 900px)').matches && !filterPanel.hasAttribute('data-has-filters')) {

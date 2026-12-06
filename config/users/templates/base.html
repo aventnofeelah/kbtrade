@@ -5,6 +5,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
+  <script>
+    // Apply the saved theme (or the system one) before the page paints.
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <title>{% block title %}Campus marketplace{% endblock %} · KBTrade</title>
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   <script src="{% static 'js/site.js' %}" defer></script>
@@ -17,6 +28,7 @@
       <a class="brand" href="{% url 'posts:home' %}" aria-label="KBTrade home"><span class="brand-mark">k<span>↗</span></span><span>KBTrade<small>THE CAMPUS MARKETPLACE</small></span></a>
       <form class="header-search" action="{% url 'posts:feed' %}" method="get"><span class="search-prefix">All listings</span><input type="search" name="q" value="{{ q }}" aria-label="Search all listings" placeholder="Search all listings…" autocomplete="off"><button aria-label="Search" type="submit">{% include 'includes/icon.html' with name='search' %}</button></form>
       <a class="account-link" href="{% if user.is_authenticated %}{% url 'users:profile' %}{% else %}{% url 'users:login' %}{% endif %}">{% include 'includes/icon.html' with name='user' %}<span><small>{% if user.is_authenticated %}Hello, {{ user.first_name|default:'student' }}{% else %}Welcome to KBTrade{% endif %}</small><strong>My account</strong></span></a>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Dark theme" aria-pressed="false" title="Switch theme"><span class="icon-sun">{% include 'includes/icon.html' with name='sun' %}</span><span class="icon-moon">{% include 'includes/icon.html' with name='moon' %}</span></button>
       <a class="button button-yellow header-add" href="{% url 'posts:create' %}" {% if user.is_authenticated %}data-modal{% endif %}><span>＋</span> New listing</a>
     </div>
     {% with current=request.resolver_match.url_name %}
