@@ -1,0 +1,9 @@
+{% extends 'account_base.html' %}
+{% block title %}Delete account{% endblock %}
+{% block account_content %}<div class="panel"><div class="panel-heading"><h2>Delete account</h2><span class="subtle">We're sorry to see you go.</span></div>
+<p>Your account is closed right away: you are signed out and your listings disappear from the feed. Within {{ retention_days }} days we permanently erase your account, all your listings, photos and your profile picture.</p>
+<p class="subtle delete-note">If you change your mind before then, contact the KBTrade team.</p>
+<form method="post" class="profile-form">{% csrf_token %}{{ form.non_field_errors }}
+<div class="field">{{ form.password.label_tag }}{{ form.password }}{{ form.password.errors }}</div>
+<div class="field field-check">{{ form.confirm }} {{ form.confirm.label_tag }}{{ form.confirm.errors }}</div>
+<div class="form-footer"><a class="button button-outline" href="{% url 'users:profile' %}">Keep my account</a><button class="button button-danger" type="submit">Delete my account</button></div></form></div>{% endblock %}

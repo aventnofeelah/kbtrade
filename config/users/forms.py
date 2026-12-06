@@ -49,3 +49,19 @@ class ProfileForm(forms.ModelForm):
         if avatar and avatar.size > 5 * 1024 * 1024:
             raise forms.ValidationError("The image must be smaller than 5 MB.")
         return avatar
+
+
+class DeleteAccountForm(forms.Form):
+    password = forms.CharField(widget=forms.PasswordInput, label="Your password",
+                               strip=False)
+    confirm = forms.BooleanField(label="I understand that my account and all my listings will be deleted.")
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise ValidationError("Wrong password.")
+        return password

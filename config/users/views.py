@@ -1,12 +1,13 @@
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login
+from django.conf import settings
+from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from .forms import EmailForm, ProfileForm, VerifyForm
+from .forms import DeleteAccountForm, EmailForm, ProfileForm, VerifyForm
 from .models import EmailVerification
 
 User = get_user_model()
@@ -81,3 +82,26 @@ def profile(request):
         messages.success(request, "Your profile has been updated.")
         return redirect("users:profile")
     return render(request, "profile.html", {"form": form, "account_tab": "profile"})
+
+
+@login_required
+def delete_account(request):
+    """Close the account now; purge_old_data erases it and its listings after the retention period."""
+    form = DeleteAccountForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        from posts.models import LostFoundPost, MarketItem
+
+        user = request.user
+        with transaction.atomic():
+            user.is_active = False
+            user.deactivated_at = timezone.now()
+            user.save(update_fields=["is_active", "deactivated_at"])
+            for model in (MarketItem, LostFoundPost):
+                model.objects.filter(author=user).update(is_active=False)
+        logout(request)
+        messages.success(request, "Your account has been deleted. Your data will be erased within "
+                                  f"{settings.DATA_RETENTION_DAYS} days.")
+        return redirect("posts:feed")
+    return render(request, "account_delete.html", {
+        "form": form, "account_tab": "delete", "retention_days": settings.DATA_RETENTION_DAYS,
+    })

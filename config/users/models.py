@@ -39,6 +39,10 @@ class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
     avatar = models.ImageField(upload_to="avatars/%Y/%m/", blank=True)
+    deactivated_at = models.DateTimeField(
+        null=True, blank=True, db_index=True,
+        help_text="Set when the student deletes their account; the data is erased after the retention period.",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

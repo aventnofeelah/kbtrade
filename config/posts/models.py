@@ -60,6 +60,15 @@ class BasePost(models.Model):
     class Meta:
         abstract = True
         ordering = ["-created_at"]
+        indexes = [
+            # Feed: active listings, newest first. Partial, because Django writes the
+            # filter as `WHERE is_active`, which SQLite can't match to an (is_active, ...) index.
+            models.Index(fields=["-created_at"], condition=models.Q(is_active=True),
+                         name="%(app_label)s_%(class)s_feed"),
+            models.Index(fields=["pickup_area"], name="%(app_label)s_%(class)s_pickup"),
+            # Retention: closed listings by last change.
+            models.Index(fields=["status", "updated_at"], name="%(app_label)s_%(class)s_closed"),
+        ]
 
 
 class LostFoundPost(BasePost):

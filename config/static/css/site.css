@@ -2282,3 +2282,26 @@ a:hover {
     transition:none!important;
   }
 }
+
+/* Delete account */
+.field-check {
+  display:flex;
+  flex-direction:row;
+  align-items:flex-start;
+  gap:10px;
+}
+.field-check input {
+  width:18px;
+  height:18px;
+  margin-top:2px;
+  flex:none;
+}
+.field-check label {
+  font-weight:500;
+}
+.field-check .errorlist {
+  flex-basis:100%;
+}
+.delete-note {
+  margin:6px 0 22px;
+}

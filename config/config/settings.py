@@ -145,3 +145,7 @@ SESSION_COOKIE_AGE = 8 * 60 * 60
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+
+# Student data retention (FERPA): deleted accounts, closed listings and expired
+# verification codes are erased this many days later by `manage.py purge_old_data`.
+DATA_RETENTION_DAYS = 30
